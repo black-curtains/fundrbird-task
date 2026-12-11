@@ -16,3 +16,7 @@ yarn-error.log*
 /allure-results/
 /.app-under-test/
 /allure-report/
+
+# IDE
+.idea/
+*.iml

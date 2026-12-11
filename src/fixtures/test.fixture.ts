@@ -3,52 +3,44 @@ import { AuthApiClient } from '@api/clients/auth.api';
 import { FinancialApiClient } from '@api/clients/financial.api';
 import { loginAndGetToken } from '@api/helpers/auth.steps';
 import { transferFunds } from '@api/helpers/financial.steps';
-import {
-  type CreateUserOptions,
-  UserLifecycleService,
-  type UserSession,
-} from '@api/helpers/user.lifecycle';
 import { AlertsMocker } from '@api/mocks/alerts.mocker';
 import type { LoginPayload } from '@api/models/auth.model';
 import AxeBuilder from '@axe-core/playwright';
 import { env } from '@config/env';
 import { type UserData, UserFactory } from '@data/factories/user.factory';
+import { type CreateUserOptions, type TestUser, UserProvider } from '@data/providers/user.provider';
 import { AlertsPage } from '@pages/alerts.page';
 import { LoginPage } from '@pages/login.page';
 import { ProfilePage } from '@pages/profile.page';
 import { RegisterPage } from '@pages/register.page';
 import { type APIRequestContext, test as base } from '@playwright/test';
 
-export type { CreateUserOptions, UserSession };
+export type { CreateUserOptions, TestUser };
 
 type AppFixtures = {
-  // Page Objects
   registerPage: RegisterPage;
   loginPage: LoginPage;
   profilePage: ProfilePage;
   alertsPage: AlertsPage;
 
-  // Browser & Network Utilities
   alertsMocker: AlertsMocker;
   makeAxeBuilder: () => AxeBuilder;
 
-  // API Clients & Actions
   apiContext: APIRequestContext;
   authApi: AuthApiClient;
   financialApi: FinancialApiClient;
   getToken: (credentials: LoginPayload) => Promise<string>;
-  sendMoney: (from: UserSession, to: UserSession, amount: number) => Promise<void>;
-  balanceOf: (user: UserSession) => Promise<number>;
+  sendMoney: (from: TestUser, to: TestUser, amount: number) => Promise<void>;
+  balanceOf: (user: TestUser) => Promise<number>;
 
-  // Test Data & User Lifecycle
-  userLifecycle: UserLifecycleService;
+  userProvider: UserProvider;
   existingUser: LoginPayload;
   newUser: UserData;
-  createUser: (options?: CreateUserOptions) => Promise<UserSession>;
+  createUser: (options?: CreateUserOptions) => Promise<TestUser>;
+  signedInUser: TestUser;
 };
 
 export const test = base.extend<AppFixtures>({
-  // ─── Page Objects ───────────────────────────────────────────────────────────
   registerPage: async ({ page }, use) => {
     await use(new RegisterPage(page));
   },
@@ -62,7 +54,6 @@ export const test = base.extend<AppFixtures>({
     await use(new AlertsPage(page));
   },
 
-  // ─── Browser & Network Utilities ────────────────────────────────────────────
   alertsMocker: async ({ page }, use) => {
     await use(new AlertsMocker(page));
   },
@@ -72,7 +63,6 @@ export const test = base.extend<AppFixtures>({
     );
   },
 
-  // ─── API Clients & Actions ──────────────────────────────────────────────────
   apiContext: async ({ playwright }, use) => {
     const request = await playwright.request.newContext({
       baseURL: env.API_URL,
@@ -97,28 +87,37 @@ export const test = base.extend<AppFixtures>({
     await use((user) => financialApi.getBalance(user.token));
   },
 
-  // ─── Test Data & User Lifecycle ─────────────────────────────────────────────
-  userLifecycle: async ({ authApi, financialApi }, use) => {
-    await use(new UserLifecycleService(authApi, financialApi));
+  userProvider: async ({ authApi, financialApi }, use) => {
+    await use(new UserProvider(authApi, financialApi));
   },
   existingUser: UserFactory.existing(),
-  newUser: async ({ userLifecycle }, use) => {
+  newUser: async ({ userProvider }, use) => {
     const user = UserFactory.newAccount();
     await use(user);
-    await userLifecycle.deleteIfRegistered(user);
+    await userProvider.deleteIfExists(user);
   },
-  createUser: async ({ userLifecycle }, use) => {
-    const created: UserData[] = [];
+  createUser: async ({ userProvider }, use) => {
+    const created: TestUser[] = [];
 
     await use(async (options) => {
-      const session = await userLifecycle.provisionUser(options);
-      created.push(session.user);
-      return session;
+      const user = await userProvider.create(options);
+      created.push(user);
+      return user;
     });
 
     for (const user of created) {
-      await userLifecycle.deleteIfRegistered(user);
+      await userProvider.deleteIfExists(user.credentials);
     }
+  },
+  signedInUser: async ({ page, createUser, loginPage, profilePage }, use) => {
+    const user = await createUser();
+    await base.step(`sign in as ${user.email}`, async () => {
+      await loginPage.open();
+      await loginPage.login(user.credentials);
+      await expect(page).toHaveURL(profilePage.url);
+      await expect(profilePage.infoDisplayedName).toHaveText(user.displayedName);
+    });
+    await use(user);
   },
 });
 
