@@ -35,7 +35,6 @@ function defaultAlerts(date: string): AlertItem[] {
   ];
 }
 
-/** Successful alerts response; today's alerts default to one high and one medium alert. */
 export function createMockedAlertsResponse(
   date: string,
   alerts: AlertItem[] = defaultAlerts(date),
@@ -52,7 +51,6 @@ export function createMockedAlertsResponse(
   };
 }
 
-/** Failed alerts response, in the app's error format. */
 export function createAlertsErrorResponse(message: string = ALERTS_API_ERROR) {
   return { success: false, error: message };
 }

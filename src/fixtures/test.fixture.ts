@@ -18,17 +18,14 @@ import { type APIRequestContext, test as base } from '@playwright/test';
 export type { CreateUserOptions, TestUser };
 
 type AppFixtures = {
-  // Page Objects
   registerPage: RegisterPage;
   loginPage: LoginPage;
   profilePage: ProfilePage;
   alertsPage: AlertsPage;
 
-  // Browser & Network Utilities
   alertsMocker: AlertsMocker;
   makeAxeBuilder: () => AxeBuilder;
 
-  // API Clients & Actions
   apiContext: APIRequestContext;
   authApi: AuthApiClient;
   financialApi: FinancialApiClient;
@@ -36,7 +33,6 @@ type AppFixtures = {
   sendMoney: (from: TestUser, to: TestUser, amount: number) => Promise<void>;
   balanceOf: (user: TestUser) => Promise<number>;
 
-  // Test Data & User Lifecycle
   userProvider: UserProvider;
   existingUser: LoginPayload;
   newUser: UserData;
@@ -45,7 +41,6 @@ type AppFixtures = {
 };
 
 export const test = base.extend<AppFixtures>({
-  // ─── Page Objects ───────────────────────────────────────────────────────────
   registerPage: async ({ page }, use) => {
     await use(new RegisterPage(page));
   },
@@ -59,7 +54,6 @@ export const test = base.extend<AppFixtures>({
     await use(new AlertsPage(page));
   },
 
-  // ─── Browser & Network Utilities ────────────────────────────────────────────
   alertsMocker: async ({ page }, use) => {
     await use(new AlertsMocker(page));
   },
@@ -69,7 +63,6 @@ export const test = base.extend<AppFixtures>({
     );
   },
 
-  // ─── API Clients & Actions ──────────────────────────────────────────────────
   apiContext: async ({ playwright }, use) => {
     const request = await playwright.request.newContext({
       baseURL: env.API_URL,
@@ -94,7 +87,6 @@ export const test = base.extend<AppFixtures>({
     await use((user) => financialApi.getBalance(user.token));
   },
 
-  // ─── Test Data & User Lifecycle ─────────────────────────────────────────────
   userProvider: async ({ authApi, financialApi }, use) => {
     await use(new UserProvider(authApi, financialApi));
   },
