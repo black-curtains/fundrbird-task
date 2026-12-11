@@ -51,8 +51,9 @@ export class TestUser {
  *
  * `UserFactory` only builds user data; the provider turns that data into real
  * accounts. Cleanup logs in with the current credentials instead of reusing the
- * session token: Rolnopol keeps a deleted user's token valid and reuses user ids,
- * so a stale token could point at another test's account.
+ * stored session token: a login cleanly tells whether the account still exists
+ * (401 = already deleted), while Rolnopol answers a deleted account's token with a
+ * 500 instead of rejecting it (see README: Known application issues).
  */
 export class UserProvider {
   constructor(

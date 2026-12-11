@@ -2,7 +2,7 @@
 
 A TypeScript + Playwright framework for [Rolnopol](https://github.com/jaktestowac/rolnopol), built for the Fundrbird **Senior Automation Tester** recruitment task. One Playwright project covers UI journeys, API tests, frontend integration tests on mocked responses, and an accessibility check.
 
-**15 tests:** 7 UI · 4 API (2 authentication, 2 money transfers) · 3 integration (mocked API) · 1 accessibility. One UI test documents a real application bug as an expected failure — see [Known application issues](#known-application-issues).
+**20 tests:** 12 UI (7 authentication, 5 profile management) · 4 API (2 authentication, 2 money transfers) · 3 integration (mocked API) · 1 accessibility. One UI test documents a real application bug as an expected failure — see [Known application issues](#known-application-issues).
 
 ---
 
@@ -40,8 +40,8 @@ curl --fail http://localhost:3000/api/v1/healthcheck
 **2. Install and run the tests** in a second terminal:
 
 ```bash
-git clone https://github.com/black-curtains/fundrbird.git
-cd fundrbird
+git clone https://github.com/black-curtains/fundrbird-task.git
+cd fundrbird-task
 npm ci
 npx playwright install chromium
 npm test
@@ -68,7 +68,7 @@ npm run allure:open       # open it in the browser
 
 | Command | What runs |
 | --- | --- |
-| `npm test` | Default suite: all browser tests on **Chromium** + all **API** tests (15 tests). |
+| `npm test` | Default suite: all browser tests on **Chromium** + all **API** tests (20 tests). |
 | `npm run test:all-browsers` | Every project: Chromium, Chrome, Firefox, Edge, WebKit, mobile `Device`, and API. |
 | `npm test -- --list` | List the tests without running them. |
 | `npm run test:allure` | Same suite as `npm test`, then generates the Allure report in `allure-report/` when the run finishes (also when tests fail). |
@@ -118,8 +118,8 @@ Every test is tagged. Tags are defined once in [`src/config/tags.ts`](src/config
 
 | Tag | Tests | Meaning |
 | --- | --- | --- |
-| `@smoke` | 4 | Critical paths: money transfer between users, UI register-and-login, anonymous redirect to login, login-page accessibility. The quickest "is the app healthy?" check. |
-| `@ui` | 7 | Browser user journeys. |
+| `@smoke` | 5 | Critical paths: money transfer between users, UI register-and-login, anonymous redirect to login, editing the profile, login-page accessibility. The quickest "is the app healthy?" check. |
+| `@ui` | 12 | Browser user journeys. |
 | `@api` | 4 | REST API tests. |
 | `@integration` | 3 | Real frontend with mocked API responses. |
 | `@a11y` | 1 | Accessibility scan. |
@@ -176,13 +176,13 @@ npx playwright test --project=Device      # Pixel 4a (5G) emulation
 | Task requirement | Where / how |
 | --- | --- |
 | **Framework built from scratch on Playwright** | Playwright Test with TypeScript; see [`playwright.config.ts`](playwright.config.ts). |
-| Readable project structure | Code split into `src/` (framework) and `tests/` (scenarios); tests grouped by layer, then feature (`tests/ui/auth/`, `tests/api/auth/`, `tests/api/finance/`). |
+| Readable project structure | Code split into `src/` (framework) and `tests/` (scenarios); tests grouped by layer, then feature (`tests/ui/auth/`, `tests/ui/profile/`, `tests/api/auth/`, `tests/api/finance/`). |
 | Abstraction layer (Page Object Model) | [`src/pages/`](src/pages): `BasePage` + one class per page. On the API side: a client per resource in [`src/api/clients/`](src/api/clients), plus reusable steps and expected responses in [`src/api/helpers/`](src/api/helpers). |
 | Environment configuration | `ENV` selects `src/env/<ENV>.env`; [`src/config/env.ts`](src/config/env.ts) validates it with Zod and exposes typed settings. |
 | Test data handling | [`src/data/factories/`](src/data/factories) for users and transfers, [`src/data/mocks/`](src/data/mocks) for mocked API payloads, [`src/data/providers/`](src/data/providers) (`UserProvider`) for creating test users through the API and cleaning them up. |
 | Reporting | List reporter in the console, Playwright HTML report, and Allure report — with screenshots, videos, traces and accessibility results. |
-| **At least 5 different tests** | 15 tests across UI, API, mocked integration and accessibility. |
-| UI tests (key user paths) | Registration, login, session persistence and access control — [`tests/ui/auth/`](tests/ui/auth). |
+| **At least 5 different tests** | 20 tests across UI, API, mocked integration and accessibility. |
+| UI tests (key user paths) | Registration, login, session persistence and access control — [`tests/ui/auth/`](tests/ui/auth); editing the profile, changing the password and deleting the account — [`tests/ui/profile/`](tests/ui/profile). |
 | API tests | Auth lifecycle (register → token → protected endpoints) and duplicate-email rejection — [`tests/api/auth/`](tests/api/auth). |
 | Important business scenarios | Money transfers between farmers: the sender is debited and the recipient credited by the same amount; a transfer to yourself is rejected without moving money — [`tests/api/finance/`](tests/api/finance). |
 | Frontend integration tests on mocks | Alerts page with the API mocked by `AlertsMocker`: rendering and filtering, the empty state, and the error message when the API fails — [`tests/integration/alerts/`](tests/integration/alerts). |
@@ -258,6 +258,7 @@ src/
   pages/                              BasePage, Login, Register, Profile, Alerts page objects
 tests/
   ui/auth/                            UI: sign-up, login, access control
+  ui/profile/                         UI: edit display name, change password, delete account
   api/auth/                           API: auth lifecycle and duplicate email
   api/finance/                        API: money transfers between users
   integration/alerts/                 Frontend with mocked API
@@ -280,6 +281,11 @@ biome.json                            Lint and formatting rules
 | UI | Stay logged in after reload | Profile still shows the same user after a page reload. |
 | UI | Reject an incorrect password | "Invalid credentials" error; user stays on login. |
 | UI | Anonymous visitor redirected from profile `@smoke` | Redirect to the login page. |
+| UI | Edit the display name inline `@smoke` | New name shown in the header and the info card, and still there after a reload. |
+| UI | Cancel an inline edit | Edit field closes; the old name stays, also after a reload. |
+| UI | Change the password | Success message; after logging out the old password is rejected and the new one logs in. |
+| UI | Password confirmation does not match | "Passwords do not match" error; the old password still works (checked through the API). |
+| UI | Delete the account | Confirm button stays disabled until `DELETE` is typed; after deleting, the user leaves the profile and can no longer log in. |
 | API | Full auth lifecycle | Register `201` → login `200` (token, no password in the response) → authorization and profile endpoints accept the token. |
 | API | Duplicate email | `409` with the expected error. |
 | API | Money transfer between users `@smoke` | Sender with exactly 100 ROL sends 40.50 → `200`; sender balance 59.50, recipient 40.50. |
@@ -296,15 +302,16 @@ biome.json                            Lint and formatting rules
 | Fixture | Source | Used by |
 | --- | --- | --- |
 | `existingUser` | `USER_EMAIL` / `USER_PASSWORD` from the env file | Login, duplicate-email and wrong-password tests. The account already exists, so no setup is needed. |
-| `newUser` | Unique `qa.<uuid>@rolnopol.test` per test | Sign-up tests only — registration needs an email nobody owns yet. |
+| `newUser` | Unique `qa.<uuid>@rolnopol.test` per test (data only, from `UserFactory`) | Sign-up tests only — registration needs an email nobody owns yet. |
 | `createUser({ balance, overrides })` | `UserProvider.create`: registers and logs in a unique user through the API, applies any `overrides` (e.g. a display name) and sets the balance to **exactly** `balance` (default 0). Returns a `TestUser` with its id, token and current credentials. | Finance tests, which need several logged-in users with known balances. Every user it creates is deleted after the test. |
+| `signedInUser` | `createUser()`, then logs in through the UI and waits on the profile page | Profile tests: each starts signed in on its own fresh account, without going through the sign-up screen. |
 
 **Factory vs provider.** `UserFactory` only builds data and never calls the app, so it is fast and deterministic. `UserProvider` takes that data and creates a real account through the API. Registration tests use the factory alone (the UI is what creates the account); every other test that needs an account gets it from the provider, so it does not depend on the sign-up screen.
 
 - **Isolation:** every sign-up and finance test gets its own accounts, so tests can run in parallel in any order.
 - **Exact balances:** Rolnopol can give a new user the leftover money of a deleted one (see [Known application issues](#known-application-issues)). `setExactBalance` tops the account up or spends it down, so a test that asks for 100 ROL always starts with 100 ROL.
 - **Cleanup:** after each test, the `newUser` and `createUser` fixtures (through `UserProvider.deleteIfExists`) log in and delete every account they created (`DELETE /api/v1/users/profile`). An account that no longer exists (already deleted by the test) is skipped. Negative sign-up tests create nothing, so there is nothing to delete.
-- **Cleanup uses current credentials, not the stored token:** Rolnopol does not revoke a deleted user's token and reuses user ids, so a stale token could act on another test's account. A test that changes a user's password calls `user.useCredentials({ password })`, and cleanup logs in with the new one.
+- **Cleanup uses current credentials, not the stored token:** logging in tells cleanly whether the account still exists (`401` means a test already deleted it), whereas Rolnopol answers a deleted account's token with a `500` (see [Known application issues](#known-application-issues)). A test that changes a user's password calls `user.useCredentials({ password })`, and cleanup logs in with the new one.
 - **Shared account is read-only:** tests never change or delete the env account, and the cleanup code refuses to delete it as a safeguard.
 - **Mock data:** mocked API payloads are built by functions in `src/data/mocks/`, so tests stay short and the data is deterministic.
 
@@ -362,7 +369,7 @@ Bugs in Rolnopol found while building the tests.
 The registration form says that an empty display name falls back to the email. In the tested Rolnopol revision the profile shows **`User`** instead.
 
 - **Reproduce:** register with an empty Display Name → log in → the profile name is `User`, expected the email.
-- **In the suite:** the test runs registration and login normally and calls `test.fail()` only right before the final assertion, so any earlier failure is still reported as a real failure. When the bug is fixed, Playwright reports an unexpected pass — the signal to remove the marker. A green run therefore reports **15 passed**: Playwright counts the expected failure as passed and marks that test with ✘ in the list output.
+- **In the suite:** the test runs registration and login normally and calls `test.fail()` only right before the final assertion, so any earlier failure is still reported as a real failure. When the bug is fixed, Playwright reports an unexpected pass — the signal to remove the marker. A green run therefore reports **20 passed**: Playwright counts the expected failure as passed and marks that test with ✘ in the list output.
 
 **2. A new user inherits a deleted user's money**
 
@@ -370,6 +377,13 @@ Deleting an account removes the user but not their financial account, and the ap
 
 - **Reproduce:** register a user, add income, delete the account, register a new user → the new user's balance is not 0.
 - **In the suite:** `createUser({ balance })` sets the exact balance a test asks for, so finance tests are not affected.
+
+**3. A deleted account's token is not revoked**
+
+`DELETE /api/v1/users/profile` removes the user but leaves their session token in the token store. Requests made with that token then fail with `500 Internal server error` instead of `401`/`403`.
+
+- **Reproduce:** register and log in a user, delete the account with its token, then call `GET /api/v1/authorization` with the same token → `500`.
+- **In the suite:** cleanup never reuses stored tokens; it logs in with the current credentials and treats `401` as "already deleted".
 
 ---
 
