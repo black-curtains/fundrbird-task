@@ -41,6 +41,7 @@ type AppFixtures = {
   existingUser: LoginPayload;
   newUser: UserData;
   createUser: (options?: CreateUserOptions) => Promise<TestUser>;
+  signedInUser: TestUser;
 };
 
 export const test = base.extend<AppFixtures>({
@@ -117,6 +118,17 @@ export const test = base.extend<AppFixtures>({
     for (const user of created) {
       await userProvider.deleteIfExists(user.credentials);
     }
+  },
+  // A fresh account created through the API, then signed in through the UI and on its profile page.
+  signedInUser: async ({ page, createUser, loginPage, profilePage }, use) => {
+    const user = await createUser();
+    await base.step(`sign in as ${user.email}`, async () => {
+      await loginPage.open();
+      await loginPage.login(user.credentials);
+      await expect(page).toHaveURL(profilePage.url);
+      await expect(profilePage.infoDisplayedName).toHaveText(user.displayedName);
+    });
+    await use(user);
   },
 });
 
