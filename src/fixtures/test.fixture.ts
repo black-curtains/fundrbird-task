@@ -3,23 +3,19 @@ import { AuthApiClient } from '@api/clients/auth.api';
 import { FinancialApiClient } from '@api/clients/financial.api';
 import { loginAndGetToken } from '@api/helpers/auth.steps';
 import { transferFunds } from '@api/helpers/financial.steps';
-import {
-  type CreateUserOptions,
-  UserLifecycleService,
-  type UserSession,
-} from '@api/helpers/user.lifecycle';
 import { AlertsMocker } from '@api/mocks/alerts.mocker';
 import type { LoginPayload } from '@api/models/auth.model';
 import AxeBuilder from '@axe-core/playwright';
 import { env } from '@config/env';
 import { type UserData, UserFactory } from '@data/factories/user.factory';
+import { type CreateUserOptions, type TestUser, UserProvider } from '@data/providers/user.provider';
 import { AlertsPage } from '@pages/alerts.page';
 import { LoginPage } from '@pages/login.page';
 import { ProfilePage } from '@pages/profile.page';
 import { RegisterPage } from '@pages/register.page';
 import { type APIRequestContext, test as base } from '@playwright/test';
 
-export type { CreateUserOptions, UserSession };
+export type { CreateUserOptions, TestUser };
 
 type AppFixtures = {
   // Page Objects
@@ -37,14 +33,14 @@ type AppFixtures = {
   authApi: AuthApiClient;
   financialApi: FinancialApiClient;
   getToken: (credentials: LoginPayload) => Promise<string>;
-  sendMoney: (from: UserSession, to: UserSession, amount: number) => Promise<void>;
-  balanceOf: (user: UserSession) => Promise<number>;
+  sendMoney: (from: TestUser, to: TestUser, amount: number) => Promise<void>;
+  balanceOf: (user: TestUser) => Promise<number>;
 
   // Test Data & User Lifecycle
-  userLifecycle: UserLifecycleService;
+  userProvider: UserProvider;
   existingUser: LoginPayload;
   newUser: UserData;
-  createUser: (options?: CreateUserOptions) => Promise<UserSession>;
+  createUser: (options?: CreateUserOptions) => Promise<TestUser>;
 };
 
 export const test = base.extend<AppFixtures>({
@@ -98,26 +94,28 @@ export const test = base.extend<AppFixtures>({
   },
 
   // ─── Test Data & User Lifecycle ─────────────────────────────────────────────
-  userLifecycle: async ({ authApi, financialApi }, use) => {
-    await use(new UserLifecycleService(authApi, financialApi));
+  userProvider: async ({ authApi, financialApi }, use) => {
+    await use(new UserProvider(authApi, financialApi));
   },
   existingUser: UserFactory.existing(),
-  newUser: async ({ userLifecycle }, use) => {
+  // Data only: the test registers this user itself (e.g. through the UI).
+  newUser: async ({ userProvider }, use) => {
     const user = UserFactory.newAccount();
     await use(user);
-    await userLifecycle.deleteIfRegistered(user);
+    await userProvider.deleteIfExists(user);
   },
-  createUser: async ({ userLifecycle }, use) => {
-    const created: UserData[] = [];
+  // Real accounts created through the API, deleted after the test with their current credentials.
+  createUser: async ({ userProvider }, use) => {
+    const created: TestUser[] = [];
 
     await use(async (options) => {
-      const session = await userLifecycle.provisionUser(options);
-      created.push(session.user);
-      return session;
+      const user = await userProvider.create(options);
+      created.push(user);
+      return user;
     });
 
     for (const user of created) {
-      await userLifecycle.deleteIfRegistered(user);
+      await userProvider.deleteIfExists(user.credentials);
     }
   },
 });

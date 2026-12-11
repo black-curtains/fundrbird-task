@@ -179,7 +179,7 @@ npx playwright test --project=Device      # Pixel 4a (5G) emulation
 | Readable project structure | Code split into `src/` (framework) and `tests/` (scenarios); tests grouped by layer, then feature (`tests/ui/auth/`, `tests/api/auth/`, `tests/api/finance/`). |
 | Abstraction layer (Page Object Model) | [`src/pages/`](src/pages): `BasePage` + one class per page. On the API side: a client per resource in [`src/api/clients/`](src/api/clients), plus reusable steps and expected responses in [`src/api/helpers/`](src/api/helpers). |
 | Environment configuration | `ENV` selects `src/env/<ENV>.env`; [`src/config/env.ts`](src/config/env.ts) validates it with Zod and exposes typed settings. |
-| Test data handling | [`src/data/factories/`](src/data/factories) for users and transfers, [`src/data/mocks/`](src/data/mocks) for mocked API payloads, `UserLifecycleService` for creating and cleaning up test users. |
+| Test data handling | [`src/data/factories/`](src/data/factories) for users and transfers, [`src/data/mocks/`](src/data/mocks) for mocked API payloads, [`src/data/providers/`](src/data/providers) (`UserProvider`) for creating test users through the API and cleaning them up. |
 | Reporting | List reporter in the console, Playwright HTML report, and Allure report — with screenshots, videos, traces and accessibility results. |
 | **At least 5 different tests** | 15 tests across UI, API, mocked integration and accessibility. |
 | UI tests (key user paths) | Registration, login, session persistence and access control — [`tests/ui/auth/`](tests/ui/auth). |
@@ -214,7 +214,7 @@ npx playwright test --project=Device      # Pixel 4a (5G) emulation
 | **API client layer** | One client per API area (`AuthApiClient`, `FinancialApiClient`) on a shared request context. Clients return raw responses so tests can assert success and error paths alike. Payload/response types live in `src/api/models/`. |
 | **API steps and expectations** | Multi-step actions used by many tests live in `src/api/helpers/*.steps.ts` (e.g. `loginAndGetToken`, `transferFunds`), exposed as fixtures (`getToken`, `sendMoney`). They run as one boxed `test.step`, so the report shows a readable step and a failure points at the test line. Expected response bodies are built in `*.expectations.ts`. |
 | **Custom API matchers** | `expect(response).toBeApiSuccess(201, {...})` / `toBeApiError(409, message)` check status and body together and print the full response on failure. |
-| **Playwright fixtures** | Inject page objects, API clients, steps, mockers and test users, and clean up after each test. Tests declare what they need instead of building it. Fixtures stay thin: user creation and cleanup live in `UserLifecycleService`. |
+| **Playwright fixtures** | Inject page objects, API clients, steps, mockers and test users, and clean up after each test. Tests declare what they need instead of building it. Fixtures stay thin: user creation and cleanup live in `UserProvider`. |
 | **Constants for messages, statuses, endpoints and tags** | `AuthErrors`, `FinancialErrors`, `HttpStatus`, `ApiEndpoints`, `Tag`: a backend wording change or a tag typo is fixed in one place (tags are type-checked). |
 | **Allure Report 3** | Rich, filterable report with tags, environment info and history. Version 3 runs on Node only (no Java), and `allure run` generates the report automatically when tests finish. |
 | **dotenv + Zod** | Environment files are simple to edit; Zod validation turns a misconfiguration into one clear startup error instead of random test failures. |
@@ -240,7 +240,6 @@ src/
       auth.expectations.ts            Expected auth response bodies
       financial.steps.ts              transferFunds (sendMoney fixture), setExactBalance
       financial.expectations.ts       Expected finance response bodies
-      user.lifecycle.ts               UserLifecycleService: create test users, clean them up
     mocks/alerts.mocker.ts            Mocks alerts (data, empty, error) and feature flags
     models/                           Request and response types
   config/
@@ -250,7 +249,8 @@ src/
     development.env                   Development settings and demo accounts
     production.env                    Production settings and demo accounts
   data/
-    factories/user.factory.ts         Existing (env) and new (unique) users
+    factories/user.factory.ts         User data only: existing (env) and new (unique) users
+    providers/user.provider.ts        UserProvider: turns factory data into real accounts via the API, deletes them after
     factories/transfer.factory.ts     Transfer payloads
     mocks/                            Mocked alerts and feature-flags payloads
     payment-cards.ts                  Public test card for funding accounts
@@ -297,11 +297,14 @@ biome.json                            Lint and formatting rules
 | --- | --- | --- |
 | `existingUser` | `USER_EMAIL` / `USER_PASSWORD` from the env file | Login, duplicate-email and wrong-password tests. The account already exists, so no setup is needed. |
 | `newUser` | Unique `qa.<uuid>@rolnopol.test` per test | Sign-up tests only — registration needs an email nobody owns yet. |
-| `createUser({ balance })` | `UserLifecycleService.provisionUser`: registers and logs in a unique user and sets their balance to **exactly** `balance` (default 0) | Finance tests, which need several logged-in users with known balances. Every user it creates is deleted after the test. |
+| `createUser({ balance, overrides })` | `UserProvider.create`: registers and logs in a unique user through the API, applies any `overrides` (e.g. a display name) and sets the balance to **exactly** `balance` (default 0). Returns a `TestUser` with its id, token and current credentials. | Finance tests, which need several logged-in users with known balances. Every user it creates is deleted after the test. |
+
+**Factory vs provider.** `UserFactory` only builds data and never calls the app, so it is fast and deterministic. `UserProvider` takes that data and creates a real account through the API. Registration tests use the factory alone (the UI is what creates the account); every other test that needs an account gets it from the provider, so it does not depend on the sign-up screen.
 
 - **Isolation:** every sign-up and finance test gets its own accounts, so tests can run in parallel in any order.
 - **Exact balances:** Rolnopol can give a new user the leftover money of a deleted one (see [Known application issues](#known-application-issues)). `setExactBalance` tops the account up or spends it down, so a test that asks for 100 ROL always starts with 100 ROL.
-- **Cleanup:** after each test, the `newUser` and `createUser` fixtures (through `UserLifecycleService.deleteIfRegistered`) log in and delete every account they created (`DELETE /api/v1/users/profile`). Negative sign-up tests create nothing, so there is nothing to delete.
+- **Cleanup:** after each test, the `newUser` and `createUser` fixtures (through `UserProvider.deleteIfExists`) log in and delete every account they created (`DELETE /api/v1/users/profile`). An account that no longer exists (already deleted by the test) is skipped. Negative sign-up tests create nothing, so there is nothing to delete.
+- **Cleanup uses current credentials, not the stored token:** Rolnopol does not revoke a deleted user's token and reuses user ids, so a stale token could act on another test's account. A test that changes a user's password calls `user.useCredentials({ password })`, and cleanup logs in with the new one.
 - **Shared account is read-only:** tests never change or delete the env account, and the cleanup code refuses to delete it as a safeguard.
 - **Mock data:** mocked API payloads are built by functions in `src/data/mocks/`, so tests stay short and the data is deterministic.
 
