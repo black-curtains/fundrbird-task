@@ -6,26 +6,22 @@ export const DELETE_CONFIRMATION_PHRASE = 'DELETE';
 export class ProfilePage extends BasePage {
   protected readonly path = '/profile.html';
 
-  // Header
   readonly email: Locator;
   readonly displayedName: Locator;
   readonly logoutButton: Locator;
 
-  // Profile information card (inline edit)
   readonly infoDisplayedName: Locator;
   readonly editInfoButton: Locator;
   readonly inlineDisplayedNameInput: Locator;
   readonly inlineSaveButton: Locator;
   readonly inlineCancelButton: Locator;
 
-  // Update profile form
   readonly newPasswordInput: Locator;
   readonly confirmPasswordInput: Locator;
   readonly updateSubmitButton: Locator;
   readonly confirmPasswordError: Locator;
   readonly updateMessage: Locator;
 
-  // Danger zone
   readonly deleteAccountButton: Locator;
   readonly deleteConfirmationInput: Locator;
   readonly confirmDeleteButton: Locator;

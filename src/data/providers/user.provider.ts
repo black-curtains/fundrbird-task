@@ -9,19 +9,10 @@ import { type UserData, UserFactory } from '@data/factories/user.factory';
 import { test } from '@playwright/test';
 
 export interface CreateUserOptions {
-  /** Exact starting balance in ROL. Defaults to 0. */
   balance?: number;
-  /** Fields to use instead of the generated ones, e.g. a specific display name. */
   overrides?: Partial<UserData>;
 }
 
-/**
- * A user that exists in the application, created through the API.
- *
- * `credentials` always holds the email and password the account currently uses.
- * A test that changes them in the app calls `useCredentials()`, so cleanup can
- * still log in and delete the account.
- */
 export class TestUser {
   constructor(
     private data: UserData,
@@ -46,15 +37,6 @@ export class TestUser {
   }
 }
 
-/**
- * Creates test users through the API and deletes them afterwards.
- *
- * `UserFactory` only builds user data; the provider turns that data into real
- * accounts. Cleanup logs in with the current credentials instead of reusing the
- * stored session token: a login cleanly tells whether the account still exists
- * (401 = already deleted), while Rolnopol answers a deleted account's token with a
- * 500 instead of rejecting it (see README: Known application issues).
- */
 export class UserProvider {
   constructor(
     private readonly authApi: AuthApiClient,

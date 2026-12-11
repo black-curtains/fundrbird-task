@@ -99,13 +99,11 @@ export const test = base.extend<AppFixtures>({
     await use(new UserProvider(authApi, financialApi));
   },
   existingUser: UserFactory.existing(),
-  // Data only: the test registers this user itself (e.g. through the UI).
   newUser: async ({ userProvider }, use) => {
     const user = UserFactory.newAccount();
     await use(user);
     await userProvider.deleteIfExists(user);
   },
-  // Real accounts created through the API, deleted after the test with their current credentials.
   createUser: async ({ userProvider }, use) => {
     const created: TestUser[] = [];
 
@@ -119,7 +117,6 @@ export const test = base.extend<AppFixtures>({
       await userProvider.deleteIfExists(user.credentials);
     }
   },
-  // A fresh account created through the API, then signed in through the UI and on its profile page.
   signedInUser: async ({ page, createUser, loginPage, profilePage }, use) => {
     const user = await createUser();
     await base.step(`sign in as ${user.email}`, async () => {
